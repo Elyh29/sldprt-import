@@ -36,6 +36,11 @@ def sections(data):
 
 def faces(dl):
     """[(vertices, normals, strip lengths)] of each face of the display list (metres, Y up)."""
+    return [f[1:] for f in faces_at(dl)]
+
+
+def faces_at(dl):
+    """[(offset, vertices, normals, strip lengths)] of each face of the display list: faces() with where each one starts."""
     out, pos = [], 0
     while True:
         j = dl.find(STRIPS, pos)
@@ -58,7 +63,7 @@ def faces(dl):
         v = struct.unpack_from(f'<{3 * nv}f', dl, q + 16)
         r = q + 16 + 12 * nv
         n = struct.unpack_from(f'<{3 * nv}f', dl, r + 16) if dl[r:r + 12] == VEC3 and r + 16 + 12 * nv <= len(dl) else None
-        out.append((v, n, lens))
+        out.append((j, v, n, lens))
         pos = r
 
 

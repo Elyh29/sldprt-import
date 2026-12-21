@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+- **Assemblies** (`.sldasm`): File ‣ Import ‣ SLDASM, or drop the file. Every component placed from the display meshes stored by
+  SolidWorks (in the assembly or in the part files next to it): sub-assemblies, shared meshes, suppressed and hidden components,
+  colours and transparency, one collection per sub-assembly.
+- Sturdier imports: every mesh is checked before Blender gets it (finite points, valid triangles), so a damaged file can no
+  longer bring Blender down; a face whose points would shoot off is meshed flat instead and reported.
+
 ## 0.1.9
 - Blender no longer freezes during the import: the part is meshed step by step, each body appears as soon as it is done, the progress shows in the status bar, Esc stops the import and keeps the bodies already made.
 - Undo is held back while the import runs.

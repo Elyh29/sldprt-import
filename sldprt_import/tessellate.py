@@ -19,6 +19,11 @@ class FaceMesh:
         self.used = {}   # arête -> version de ses points utilisée par ce maillage
 
 
+def _finite2(pts):
+    """True when every 2D point is finite (Blender's triangulation must never get a NaN or an infinity)."""
+    return all(math.isfinite(p[0]) and math.isfinite(p[1]) for p in pts)
+
+
 def _sense(c):
     return -1 if c == b'-' else 1
 
@@ -293,6 +298,12 @@ class Mesher:
                 if surf is None:
                     raise B.GeomError("surface not supported")
                 self._cdt(fm, surf, loops, fsense, other_side, split=attempt < 5)
+                if not self._sane(fm, loops, surf):   # point parti au loin ou invalide : face à plat plutôt qu'en pointe
+                    self.stats["errors"].append((face.index, self.N[face.f[7]].name, "stray or invalid points"))
+                    self.stats["stray"] = self.stats.get("stray", 0) + 1
+                    used, fm = fm.used, FaceMesh(face.index, self.M.body_of(face))
+                    fm.used = used
+                    self._fallback(fm, loops, fsense)
             except _Split:   # bords recoupés : la face est refaite avec les nouveaux points
                 continue
             except Exception as e:   # noqa: BLE001 — repli : face plane au mieux
@@ -300,6 +311,27 @@ class Mesher:
                 self._fallback(fm, loops, fsense)
             return fm
         return fm
+
+    def _sane(self, fm, loops, surf=None):
+        """Face mesh usable: every coordinate and normal finite, and no point far outside the frame of the face's boundary
+        (a face never bulges more than its own span beyond its edges ; a point projected onto the wrong part of a surface does).
+        On a sphere or a torus the frame is the whole surface: a small circle may bound the large side of a ball."""
+        pts = [p for l in loops for p in l if p is not None]
+        if not pts:
+            return True
+        if isinstance(surf, (B.Sphere, B.Torus)):
+            k = surf.r + (surf.R if isinstance(surf, B.Torus) else 0.0)
+            lo, hi = [surf.c[c] - k for c in range(3)], [surf.c[c] + k for c in range(3)]
+            m = 10 * self.tol + 1e-3
+        else:
+            lo = [min(p[c] for p in pts) for c in range(3)]
+            hi = [max(p[c] for p in pts) for c in range(3)]
+            m = max(hi[c] - lo[c] for c in range(3)) + 10 * self.tol + 1e-3
+        for v in fm.verts:
+            for c in range(3):
+                if not math.isfinite(v[c]) or v[c] < lo[c] - m or v[c] > hi[c] + m:
+                    return False
+        return all(math.isfinite(x) for n in fm.normals for x in n)
 
     def stale(self, fm):
         """True when one of the edges of this face mesh got more points afterwards (for a neighbour): to mesh again."""
@@ -504,6 +536,8 @@ class Mesher:
         for rnd in range(REFINE_ROUNDS + 1):
             # (u, v) ramenés près de 0 : les Vector sont en simple précision, et loin de l'origine (plan à 20 m) des points
             # voisins d'un bord presque droit se confondaient — triangles plats écartés, points du bord perdus, fentes
+            if not _finite2(pts2):
+                raise B.GeomError("invalid (u, v) points")
             out = delaunay_2d_cdt([Vector((p[0] - ox, p[1] - oy)) for p in pts2], edges, polys, 1, span * 1e-9, True)
             ofaces, orig = out[2], out[3]
             if rnd == 0 and split:
@@ -626,6 +660,8 @@ class Mesher:
             pts2 += [Vector((B.dot(B.sub(p, o), x), B.dot(B.sub(p, o), y))) for p in l]
             polys.append(list(range(base, base + len(l))))
         edges = [(poly[k], poly[(k + 1) % len(poly)]) for poly in polys for k in range(len(poly))]
+        if not _finite2([(p.x, p.y) for p in pts2]):
+            return
         try:
             out = delaunay_2d_cdt(pts2, edges, polys, 1, 1e-9, True)
         except Exception:   # noqa: BLE001

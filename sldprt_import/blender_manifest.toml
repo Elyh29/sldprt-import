@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
 id = "sldprt_import"
-version = "0.1.9"
+version = "0.2.0"
 name = "SLDPRT Import"
-tagline = "Open .sldprt part files in Blender from their exact geometry"
+tagline = "Open .sldprt parts (exact geometry) and .sldasm assemblies"
 maintainer = "Ely"
 website = "https://github.com/Elyh29/sldprt-import"
 type = "add-on"
@@ -15,7 +15,7 @@ license = ["SPDX:GPL-3.0-or-later"]
 copyright = ["2026 Ely"]
 
 [permissions]
-files = "Read the .sldprt files you import"
+files = "Read the imported files and the parts next to an assembly"
 
 [build]
 paths_exclude_pattern = ["__pycache__/", "*.pyc", ".*"]

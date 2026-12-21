@@ -1,8 +1,8 @@
 # SLDPRT Import
 
-Open `.sldprt` part files in Blender, without the CAD software that made them.
+Open `.sldprt` parts and `.sldasm` assemblies in Blender, without the CAD software that made them.
 
-**File ‣ Import ‣ SLDPRT (.sldprt)**, or drag the file into the 3D Viewport.
+**File ‣ Import ‣ SLDPRT (.sldprt)** or **SLDASM (.sldasm)**, or drag the file into the 3D Viewport.
 
 ## What you get
 
@@ -13,9 +13,15 @@ Open `.sldprt` part files in Blender, without the CAD software that made them.
   - Blender stays responsive while a large part is meshed: each body appears as soon as it is done, the progress shows in the status bar, and **Esc** stops the import and keeps the bodies already made.
 - **Display Mesh**: the light mesh stored in the file for previews. Fast, with four detail levels (Coarse, As Saved, Fine, Very Fine).
 - **Keep CAD Faces**: stores the CAD face of each triangle in the `cad_face` attribute, handy to select a whole face.
+- **Assemblies** (`.sldasm`): every component placed as in the assembly, from the meshes SolidWorks stores for display (in the
+  assembly, or in the part files next to it): sub-assemblies, one mesh shared by all copies of a part, suppressed components
+  left out, hidden ones hidden, colours and transparency, one collection per sub-assembly. Display meshes only: exact
+  geometry is for single parts.
 - Several files at once; nothing to install besides the add-on.
 
 If the exact geometry of a part cannot be read, the add-on falls back to the display mesh and tells you so: the import never fails silently.
+Every mesh is checked before it reaches Blender (no invalid point, no stray vertex): a face that would come out wrong is
+meshed flat instead, and reported.
 
 ## Install
 
@@ -23,9 +29,10 @@ Blender 4.3 or newer. **Edit ‣ Preferences ‣ Get Extensions ‣ ⌄ ‣ Inst
 
 ## Limits (early version)
 
-- Parts only (`.sldprt`); assemblies (`.sldasm`) and drawings are not read.
+- Assemblies use the display meshes; drawings (`.slddrw`) are not read.
 - Some large parts still have a few open edges where faces meet; a few rare fillet types may be off.
-- No colours, materials or feature history: geometry only.
+- A few revolved faces whose points would land far from the part are meshed flat instead (the import says how many).
+- Parts: no colours, materials or feature history, geometry only (assemblies do carry their colours).
 
 Bugs and sample files that don't open well: [issues](https://github.com/Elyh29/sldprt-import/issues). Please only attach files you are allowed to share.
 

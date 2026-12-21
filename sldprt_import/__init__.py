@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""SLDPRT Import: File > Import > SLDPRT (.sldprt), or drop the file in the 3D View."""
+"""SLDPRT Import: File > Import > SLDPRT (.sldprt) and SLDASM (.sldasm), or drop the file in the 3D View."""
 import math
 import os
 import time
@@ -9,6 +9,7 @@ import bpy
 from bpy_extras.io_utils import ImportHelper
 
 from . import reader
+from .sldasm import IMPORT_OT_sldasm, IO_FH_sldasm
 
 
 LEVELS = (("COARSE", "Coarse", "Half the triangles of the file (lighter, rounds get flatter)"),
@@ -30,8 +31,21 @@ def _decimate(ob, ratio):
     bpy.data.meshes.remove(old)
 
 
+def _finite_mesh(verts, tris, *per_tri):
+    """Triangles whose three points are finite and whose indices exist (a damaged file must not reach Blender)."""
+    ok = [all(math.isfinite(c) for c in v) for v in verts]
+    n = len(verts)
+    keep = [k for k, t in enumerate(tris) if all(0 <= i < n and ok[i] for i in t) and len(set(t)) == 3]
+    if len(keep) == len(tris):
+        return (tris,) + per_tri
+    return ([tris[k] for k in keep],) + tuple([x[k] for k in keep] for x in per_tri)
+
+
 def load(context, path, merge=True, smooth_angle=math.radians(30), face_ids=False, detail="FILE"):
     verts, tris, owner = reader.read(path, REFINE[detail])
+    tris, owner = _finite_mesh(verts, tris, owner)
+    if not tris:
+        raise reader.FormatError("no valid triangle in the display mesh")
     name = os.path.splitext(os.path.basename(path))[0]
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], tris)
@@ -137,6 +151,10 @@ def _body_object(context, root, label, body, lst, hidden, face_ids):
             tris.append((ia, ib, ic))
             nrm += [(n[0], -n[2], n[1]) for n in (fm.normals[a], fm.normals[b], fm.normals[c])]
             owner.append(fm.face)
+    if tris:   # contrôle avant Blender : points finis, indices existants (sinon plantage possible de Blender)
+        tri_nrm = [nrm[3 * k:3 * k + 3] for k in range(len(tris))]
+        tris, tri_nrm, owner = _finite_mesh(verts, tris, tri_nrm, owner)
+        nrm = [n for t in tri_nrm for n in t]
     if not tris:
         return None
     if callable(hidden):
@@ -144,8 +162,11 @@ def _body_object(context, root, label, body, lst, hidden, face_ids):
     me = bpy.data.meshes.new(label)
     me.from_pydata(verts, [], tris)
     me.shade_smooth()
-    me.normals_split_custom_set(nrm)   # normales de la vraie surface : ombrage exact, arêtes nettes entre les faces
-    if face_ids:
+    if me.validate(clean_customdata=False) or len(me.polygons) != len(tris):
+        me.set_sharp_from_angle(angle=math.radians(30))   # maillage corrigé par Blender : normales par angle
+    elif all(math.isfinite(x) for n in nrm for x in n):
+        me.normals_split_custom_set(nrm)   # normales de la vraie surface : ombrage exact, arêtes nettes entre les faces
+    if face_ids and len(me.polygons) == len(owner):
         attr = me.attributes.new("cad_face", 'INT', 'FACE')
         attr.data.foreach_set("value", owner)
     ob = bpy.data.objects.new(label + (" (hidden)" if hidden else ""), me)
@@ -265,7 +286,7 @@ def exact_steps(context, path, tol=0.0002, face_ids=False, hidden_bodies="COARSE
             o.select_set(True)
     root.select_set(True)
     context.view_layer.objects.active = root
-    return root, {"faces": nfaces, "fallback": nflat}
+    return root, {"faces": nfaces, "fallback": nflat, "stray": sum(m.stats.get("stray", 0) for _k, _n, m, _f in jobs)}
 
 
 def load_exact(context, path, tol=0.0002, face_ids=False, hidden_bodies="COARSE"):
@@ -316,6 +337,8 @@ class IMPORT_OT_sldprt(bpy.types.Operator, ImportHelper):
         load(context, p, self.merge, self.smooth_angle, self.face_ids, self.detail)
 
     def _ended(self, p, st):
+        if st.get("stray"):
+            self.report({'WARNING'}, f"{os.path.basename(p)}: {st['stray']} face(s) with stray points meshed flat instead")
         if st["fallback"]:
             self.report({'WARNING'}, f"{os.path.basename(p)}: {st['fallback']} face(s) of {st['faces']} meshed flat (surface not handled)")
 
@@ -466,9 +489,10 @@ class IO_FH_sldprt(bpy.types.FileHandler):
 
 def menu(self, context):
     self.layout.operator(IMPORT_OT_sldprt.bl_idname, text="SLDPRT (.sldprt)")
+    self.layout.operator(IMPORT_OT_sldasm.bl_idname, text="SLDASM (.sldasm)")
 
 
-CLASSES = (IMPORT_OT_sldprt, IO_FH_sldprt)
+CLASSES = (IMPORT_OT_sldprt, IO_FH_sldprt, IMPORT_OT_sldasm, IO_FH_sldasm)
 
 
 def register():
